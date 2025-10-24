@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ViralTune - AI Conversion Script Generator</title>
+    <!-- Favicon & touch icons -->
+    <link rel="icon" type="image/svg+xml" href="assets/viraltune-favicon.svg">
+    <link rel="shortcut icon" href="assets/viraltune-favicon.svg">
+    <link rel="apple-touch-icon" href="assets/viraltune-favicon.svg">
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://js.stripe.com/v3/"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'primary': '#00ADB5',
+                        'secondary': '#393E46',
+                        'dark-bg': '#222831',
+                        'light-text': '#EEEEEE',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        
+        /* Custom scrollbar for output box */
+        #output-container::-webkit-scrollbar { width: 6px; }
+        #output-container::-webkit-scrollbar-thumb { background-color: #00ADB5; border-radius: 3px; }
+        #output-container::-webkit-scrollbar-track { background-color: #393E46; }
+
+        /* Animation for loading spinner */
+        .spinner {
+            border-top-color: #EEEEEE;
+            border-left-color: #EEEEEE;
+            border-bottom-color: #00ADB5;
+            border-right-color: #00ADB5;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Paywall confetti animations */
+        @keyframes fall-slow {
+            0% { transform: translateY(-100%) rotate(45deg); }
+            100% { transform: translateY(100vh) rotate(180deg); }
+        }
+        @keyframes fall-medium {
+            0% { transform: translateY(-100%) rotate(-45deg); }
+            100% { transform: translateY(100vh) rotate(-180deg); }
+        }
+        @keyframes fall-fast {
+            0% { transform: translateY(-100%) rotate(45deg); }
+            100% { transform: translateY(100vh) rotate(270deg); }
+        }
+        
+        .animate-fall-slow {
+            animation: fall-slow 3s linear infinite;
+        }
+        .animate-fall-medium {
+            animation: fall-medium 2.5s linear infinite;
+        }
+        .animate-fall-fast {
+            animation: fall-fast 2s linear infinite;
+        }
+
+        /* Teleprompter specific styles */
+        #teleprompter-text {
+            /* Ensures text can scroll outside the visible area */
+            white-space: pre-wrap;
+            position: absolute; /* Allows translation property to work */
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            will-change: transform; /* Performance optimization */
+            line-height: 1.5;
+            width: 90%; /* Constrain text width */
+            padding-top: 50vh; /* Start text from the middle of the screen */
+            padding-bottom: 50vh; /* Allow text to scroll completely off screen */
+        }
+
+        #teleprompter-view {
+            transition: opacity 0.3s ease-in-out;
+            height: 100vh;
+            width: 100vw;
+            position: fixed;
+            top: 0;
+            left: 0;
+            overflow: hidden; /* Important: hide scrollbars */
+        }
+
+        /* Overlay to visually mark the reading line */
+        #reading-line {
+            position: fixed;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: rgba(0, 173, 181, 0.7); /* Primary color with transparency */
+            z-index: 100;
+        }
+
+    </style>
+</head>
+<body class="bg-dark-bg min-h-screen p-4 sm:p-8 font-sans text-light-text">
+
+    <!-- 1. SCRIPT GENERATOR VIEW -->
+    <div id="generator-view" class="max-w-4xl mx-auto">
+        <!-- Header -->
+        <header class="text-center mb-10">
+            <div class="flex items-center justify-center gap-4">
+                <img src="assets/viraltune-favicon.svg" alt="ViralTune logo" class="w-14 h-14" />
+                <h1 class="text-5xl font-extrabold text-primary tracking-tight">ViralTune AI</h1>
+            </div>
+            <p class="mt-2 text-xl text-light-text/80">Generate high-converting short-form video scripts instantly.</p>
+        </header>
+
+        <!-- Main Application Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Input Panel (Column 1) -->
+            <div class="lg:col-span-1 bg-secondary p-6 rounded-xl shadow-2xl h-fit">
+                <h2 class="text-2xl font-bold mb-4 border-b pb-2 border-primary/50">Script Parameters</h2>
+                <form id="script-form" class="space-y-4">
+                    
+                    <div>
+                        <label for="niche" class="block text-sm font-medium mb-1">Target Niche (e.g., Fitness, SaaS, Cooking)</label>
+                        <input type="text" id="niche" placeholder="Digital Marketing" required 
+                               class="w-full p-2 rounded-lg bg-dark-bg text-light-text border border-secondary focus:border-primary focus:ring-primary outline-none transition duration-150">
+                    </div>
+
+                    <div>
+                        <label for="product" class="block text-sm font-medium mb-1">Product/Service to Sell (Be specific!)</label>
+                        <textarea id="product" rows="3" placeholder="A 7-day email course on how to launch an AI-powered newsletter." required
+                                  class="w-full p-2 rounded-lg bg-dark-bg text-light-text border border-secondary focus:border-primary focus:ring-primary outline-none transition duration-150"></textarea>
+                    </div>
+
+                    <div>
+                        <label for="platform" class="block text-sm font-medium mb-1">Target Platform</label>
+                        <select id="platform" required
+                                class="w-full p-2 rounded-lg bg-dark-bg text-light-text border border-secondary focus:border-primary focus:ring-primary outline-none transition duration-150 appearance-none">
+                            <option value="TikTok/Reels (Fast-Paced, 3-Second Hook)">TikTok/Reels (Fast-Paced, 3-Second Hook)</option>
+                            <option value="YouTube Shorts (Educational, High-Retention)">YouTube Shorts (Educational, High-Retention)</option>
+                            <option value="LinkedIn Video (Professional, Value-Driven)">LinkedIn Video (Professional, Value-Driven)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="tone" class="block text-sm font-medium mb-1">Desired Tone (Pro Feature - Influences style)</label>
+                        <select id="tone" required
+                                class="w-full p-2 rounded-lg bg-dark-bg text-light-text border border-secondary focus:border-primary focus:ring-primary outline-none transition duration-150 appearance-none">
+                            <option value="Enthusiastic Guru">Enthusiastic Guru</option>
+                            <option value="Skeptical Analyst" data-pro="true">Skeptical Analyst (Pro)</option>
+                            <option value="Friendly Explainer">Friendly Explainer</option>
+                            <option value="Urgent Challenger" data-pro="true">Urgent Challenger (Pro)</option>
+                            <option value="High-Intent Re-targeting" data-pro="true">High-Intent Re-targeting (Pro)</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" id="generate-button"
+                            class="w-full py-3 mt-4 bg-primary text-dark-bg font-extrabold rounded-lg shadow-lg hover:bg-primary/90 transition duration-300 transform hover:scale-[1.01] flex items-center justify-center">
+                        <span id="button-text">Generate Conversion Script</span>
+                        <div id="loading-spinner" class="spinner w-5 h-5 border-4 rounded-full ml-3 hidden"></div>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Output Panel (Column 2 & 3) -->
+            <div class="lg:col-span-2 bg-secondary p-6 rounded-xl shadow-2xl">
+                <h2 class="text-2xl font-bold mb-4 border-b pb-2 border-primary/50">Generated Script & Strategy</h2>
+                
+                <div id="output-container" class="bg-dark-bg p-4 rounded-lg min-h-[400px] overflow-y-auto text-light-text/90 leading-relaxed space-y-4 text-sm">
+                    <p class="text-center text-light-text/50 pt-32">Enter your parameters and click "Generate" to create your first viral, high-converting script. Success starts here!</p>
+                </div>
+
+                <div id="output-actions" class="mt-4 flex flex-col sm:flex-row gap-2">
+                    <button id="copy-button" class="flex-1 py-2 bg-secondary/80 text-light-text font-semibold rounded-lg border border-light-text/20 hover:bg-secondary transition duration-150" style="display: none;">
+                        Copy Script to Clipboard
+                    </button>
+                    <button id="teleprompter-button" class="flex-1 py-2 bg-primary text-dark-bg font-bold rounded-lg hover:bg-primary/90 transition duration-150" style="display: none;">
+                        Practice in Teleprompter (Pro Tool)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footnote for API Key -->
+        <p class="text-center text-xs text-light-text/40 mt-10">
+            This MVP uses the Gemini API for intelligent script generation.
+        </p>
+    </div>
+
+    <!-- 2. TRACKER VIEW (Hidden by default) -->
+    <section id="tracker-view" class="hidden p-4 sm:p-8">
+        <div class="max-w-4xl mx-auto">
+            <h2 class="text-3xl font-extrabold text-gray-900 mb-6 border-b pb-2">
+                Conversion Tracker Dashboard
+            </h2>
+            <div class="flex items-center space-x-4 mb-6 p-4 bg-yellow-50 border-l-4 border-yellow-400 text-yellow-800 rounded-lg">
+                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/>
+                </svg>
+                <p class="text-sm">Metrics are simulated here. In a live app, Clicks and Conversions would be updated via a backend API and tracking pixel.</p>
+            </div>
+            
+            <div id="scripts-list" class="space-y-4">
+                <!-- Scripts will be rendered here by renderScriptsDashboard() -->
+                <p class="text-center text-gray-500 py-12">Loading scripts...</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- 3. TELEPROMPTER VIEW (Hidden by default) -->
+    <div id="teleprompter-view" class="hidden bg-dark-bg text-light-text text-center z-50">
+        <!-- Teleprompter Controls -->
+        <div id="teleprompter-controls" class="fixed top-0 left-0 right-0 p-4 bg-dark-bg/95 shadow-xl flex flex-wrap justify-center items-center gap-4 z-50">
+            <button id="back-button" class="bg-primary text-dark-bg py-1 px-3 rounded-lg text-sm font-bold hover:bg-primary/90 transition">
+                ← Back to Editor
+            </button>
+            
+            <label class="text-sm">Speed (Words/min):</label>
+            <input type="number" id="scroll-speed" value="150" min="50" max="300" class="w-20 p-1 rounded-md bg-secondary text-center text-sm">
+
+            <label class="text-sm">Font Size (px):</label>
+            <input type="number" id="font-size" value="32" min="16" max="64" class="w-20 p-1 rounded-md bg-secondary text-center text-sm">
+            
+            <button id="start-scroll-button" class="bg-green-500 text-white py-1 px-3 rounded-lg text-sm font-bold hover:bg-green-600 transition">
+                Start Scroll
+            </button>
+            <button id="stop-scroll-button" class="bg-red-500 text-white py-1 px-3 rounded-lg text-sm font-bold hover:bg-red-600 transition hidden">
+                Stop Scroll
+            </button>
+        </div>
+
+        <!-- Reading Line Overlay -->
+        <div id="reading-line"></div>
+
+        <!-- Teleprompter Display Area -->
+        <div id="teleprompter-display" class="w-full h-full relative" style="padding-top: 10vh;">
+            <pre id="teleprompter-text" class="text-3xl font-mono text-center"></pre>
+        </div>
+
+    </div>
+
+    <!-- Pro Feature Modal -->
+    <div id="pro-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-xl p-8 max-w-md w-full mx-4 transform transition-all">
+            <div class="text-center">
+                <h3 class="text-2xl font-bold text-gray-900 mb-4">🌟 Unlock ViralTune Pro</h3>
+                <div id="pro-feature-details" class="mb-6">
+                    <!-- Feature details will be injected here -->
+                </div>
+                
+                <div class="bg-indigo-50 p-4 rounded-lg mb-6">
+                    <h4 class="font-semibold text-indigo-900 mb-2">Pro Features Include:</h4>
+                    <ul class="text-left text-indigo-700 space-y-2">
+                        <li class="flex items-center">
+                            <svg class="w-5 h-5 mr-2 text-indigo-500" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                            </svg>
+                            Advanced AI Tones & Personas
+                        </li>
+                        <li class="flex items-center">
+                            <svg class="w-5 h-5 mr-2 text-indigo-500" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                            </svg>
+                            Professional Teleprompter with Custom Controls
+                        </li>
+                        <li class="flex items-center">
+                            <svg class="w-5 h-5 mr-2 text-indigo-500" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                            </svg>
+                            Advanced Analytics & ROI Tracking
+                        </li>
+                        <li class="flex items-center">
+                            <svg class="w-5 h-5 mr-2 text-indigo-500" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                            </svg>
+                            Priority Script Generation
+                        </li>
+                        <li class="flex items-center">
+                            <svg class="w-5 h-5 mr-2 text-indigo-500" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                            </svg>
+                            Unlimited Script Generation
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="bg-gray-50 p-4 rounded-lg mb-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h4 class="font-semibold text-gray-900">Choose Your Plan:</h4>
+                        <div id="processing-badge" class="hidden px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">
+                            Processing...
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="border border-indigo-200 rounded-lg p-4 hover:border-indigo-400 transition cursor-pointer" onclick="selectPlan('monthly')">
+                            <div class="flex justify-between items-center">
+                                <div>
+                                    <h5 class="font-bold text-gray-900">Monthly Plan</h5>
+                                    <p class="text-sm text-gray-600">Perfect for trying out Pro features</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-2xl font-bold text-indigo-600">$29</p>
+                                    <p class="text-sm text-gray-500">/month</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="border-2 border-green-400 rounded-lg p-4 bg-green-50 relative hover:bg-green-100 transition cursor-pointer" onclick="selectPlan('yearly')">
+                            <div class="absolute -top-3 right-4 px-2 py-1 bg-green-500 text-white text-xs rounded-full">
+                                BEST VALUE
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <div>
+                                    <h5 class="font-bold text-gray-900">Yearly Plan</h5>
+                                    <p class="text-sm text-gray-600">Save 17% with annual billing</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-2xl font-bold text-green-600">$290</p>
+                                    <p class="text-sm text-gray-500">/year</p>
+                                    <p class="text-xs text-green-600 font-medium">Save $58/year</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="mt-4 text-xs text-gray-500 text-center">
+                        Secure payment via Stripe. Cancel anytime.
+                    </p>
+                </div>
+
+                <div class="flex flex-col space-y-3">
+                    <button id="subscribe-monthly" class="w-full py-3 bg-indigo-600 text-white rounded-lg font-bold hover:bg-indigo-700 transition duration-150">
+                        Start Pro Monthly Trial
+                    </button>
+                    <button id="subscribe-yearly" class="w-full py-3 bg-green-600 text-white rounded-lg font-bold hover:bg-green-700 transition duration-150">
+                        Get Pro Yearly (Best Value)
+                    </button>
+                    <button id="close-pro-modal" class="w-full py-2 text-gray-600 hover:text-gray-800 transition duration-150">
+                        Maybe Later
+                    </button>
+                    <p class="text-xs text-gray-500 text-center mt-2">
+                        By subscribing, you agree to our <a href="#" class="text-indigo-600 hover:underline">Terms</a> and 
+                        <a href="#" class="text-indigo-600 hover:underline">Privacy Policy</a>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Message Box Modal -->
+    <div id="message-box" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-xl p-6 max-w-md w-full mx-4">
+            <div id="message-content" class="mb-6">
+                <!-- Message content will be injected here -->
+            </div>
+            <button id="close-message" class="w-full py-2 bg-indigo-600 text-white rounded-lg font-bold hover:bg-indigo-700 transition duration-150">
+                Got it
+            </button>
+        </div>
+    </div>
+
+    <!-- Paywall Modal -->
+    <div id="paywall-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-xl p-8 max-w-2xl w-full mx-4 relative overflow-hidden">
+            <!-- Confetti Effect Container -->
+            <div id="paywall-confetti" class="absolute inset-0 pointer-events-none hidden">
+                <div class="absolute top-0 left-1/4 w-2 h-8 bg-yellow-400 transform rotate-45 animate-fall-slow"></div>
+                <div class="absolute top-0 left-1/2 w-2 h-8 bg-pink-400 transform -rotate-45 animate-fall-medium"></div>
+                <div class="absolute top-0 right-1/4 w-2 h-8 bg-indigo-400 transform rotate-45 animate-fall-fast"></div>
+            </div>
+
+            <div class="text-center relative z-10">
+                <div class="mb-6">
+                    <h3 class="text-3xl font-bold text-gray-900">🎉 You're on a Roll!</h3>
+                    <p class="text-lg text-gray-600 mt-2">
+                        You've created <span id="script-count" class="font-bold text-indigo-600">3</span> amazing scripts! Ready to unlock unlimited potential?
+                    </p>
+                </div>
+
+                <div class="bg-gradient-to-br from-indigo-50 to-purple-50 p-6 rounded-xl mb-8">
+                    <h4 class="font-semibold text-gray-900 mb-4">Upgrade to Pro and Get:</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="flex items-start space-x-3">
+                            <svg class="w-5 h-5 text-indigo-500 mt-1" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                            </svg>
+                            <div class="text-left">
+                                <p class="font-medium text-gray-900">Unlimited Scripts</p>
+                                <p class="text-sm text-gray-600">Generate as many viral scripts as you need</p>
+                            </div>
+                        </div>
+                        <div class="flex items-start space-x-3">
+                            <svg class="w-5 h-5 text-indigo-500 mt-1" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                            </svg>
+                            <div class="text-left">
+                                <p class="font-medium text-gray-900">Pro Teleprompter</p>
+                                <p class="text-sm text-gray-600">Professional delivery tools & controls</p>
+                            </div>
+                        </div>
+                        <div class="flex items-start space-x-3">
+                            <svg class="w-5 h-5 text-indigo-500 mt-1" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                            </svg>
+                            <div class="text-left">
+                                <p class="font-medium text-gray-900">Advanced AI Tones</p>
+                                <p class="text-sm text-gray-600">Unlock all premium writing styles</p>
+                            </div>
+                        </div>
+                        <div class="flex items-start space-x-3">
+                            <svg class="w-5 h-5 text-indigo-500 mt-1" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                            </svg>
+                            <div class="text-left">
+                                <p class="font-medium text-gray-900">ROI Analytics</p>
+                                <p class="text-sm text-gray-600">Track & optimize performance</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col space-y-3">
+                    <button onclick="selectPlan('monthly')" class="w-full py-3 bg-indigo-600 text-white rounded-lg font-bold hover:bg-indigo-700 transition duration-150">
+                        Get Pro Monthly - $29/mo
+                    </button>
+                    <button onclick="selectPlan('yearly')" class="w-full py-3 bg-green-600 text-white rounded-lg font-bold hover:bg-green-700 transition duration-150">
+                        Save 17% Yearly - $290/yr
+                    </button>
+                    <button id="close-paywall" class="w-full py-2 text-gray-600 hover:text-gray-800 transition duration-150">
+                        Maybe Later
+                    </button>
+                    <p class="text-xs text-gray-500 mt-4">
+                        By subscribing, you agree to our <a href="#" class="text-indigo-600 hover:underline">Terms</a> and 
+                        <a href="#" class="text-indigo-600 hover:underline">Privacy Policy</a>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="subscription.js" type="module"></script>
+    <script type="module">
+        // --- API & Core Functions ---
+        // NOTE: The API key is left blank for the Canvas environment to auto-inject the token.
+        // For local testing (VS Code Live Server), replace the empty string with your actual Gemini API key.
+
+        // --- [START Firebase Imports and Setup] ---
+
+// --- [START Subscription and Pro Features Management] ---
+let userSubscription = {
+    isPro: false,
+    plan: null,
+    expiresAt: null
+};
+
+// Initialize subscription status
+async function initializeSubscription() {
+    try {
+        const userDoc = await getDoc(doc(db, `users/${userId}`));
+        if (userDoc.exists()) {
+            const data = userDoc.data();
+            userSubscription = {
+                isPro: data.isPro || false,
+                plan: data.subscriptionPlan || null,
+                expiresAt: data.subscriptionExpiresAt?.toDate() || null
+            };
+            
+            // Check if subscription has expired
+            if (userSubscription.expiresAt && userSubscription.expiresAt < new Date()) {
+                userSubscription.isPro = false;
+                userSubscription.plan = null;
+                await updateDoc(doc(db, `users/${userId}`), {
+                    isPro: false,
+                    subscriptionPlan: null,
+                    subscriptionExpiresAt: null
+                });
+            }
+        }
+    } catch (error) {
+        console.error("Error loading subscription:", error);
+    }
+}
+
+// Show pro feature modal with specific feature details
+function showProFeatureModal(feature) {
+    const modal = document.getElementById('pro-modal');
+    const detailsContainer = document.getElementById('pro-feature-details');
+    
+    let details = '';
+    switch (feature) {
+        case 'tone':
+            details = `
+                <p class="text-gray-600 mb-4">Unlock advanced AI tones to perfectly match your brand voice and boost conversions!</p>
+                <div class="bg-yellow-50 p-3 rounded-lg text-yellow-800 text-sm mb-4">
+                    <strong>Pro Tones Include:</strong>
+                    <ul class="list-disc list-inside mt-1">
+                        <li>Skeptical Analyst</li>
+                        <li>Urgent Challenger</li>
+                        <li>High-Intent Re-targeting</li>
+                    </ul>
+                </div>
+            `;
+            break;
+        case 'teleprompter':
+            details = `
+                <p class="text-gray-600 mb-4">Level up your content delivery with our professional teleprompter!</p>
+                <div class="bg-yellow-50 p-3 rounded-lg text-yellow-800 text-sm mb-4">
+                    <strong>Pro Features Include:</strong>
+                    <ul class="list-disc list-inside mt-1">
+                        <li>Variable Speed Control</li>
+                        <li>Custom Font Sizing</li>
+                        <li>Script Highlighting</li>
+                    </ul>
+                </div>
+            `;
+            break;
+        default:
+            details = `
+                <p class="text-gray-600 mb-4">Upgrade to ViralTune Pro to unlock all premium features!</p>
+            `;
+    }
+    
+    detailsContainer.innerHTML = details;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+// Payment Integration Module
+const STRIPE_PRICE_IDS = {
+    monthly: 'price_monthly_29USD', // Replace with actual Stripe price IDs
+    yearly: 'price_yearly_290USD'
+};
+
+// Handle subscription purchase
+async function handleSubscription(plan) {
+    try {
+        const isYearly = plan === 'yearly';
+        const priceId = STRIPE_PRICE_IDS[plan];
+        
+        // 1. Create a payment session with your backend
+        try {
+            const response = await fetch('/api/create-subscription', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    priceId,
+                    userId,
+                    plan
+                })
+            });
+            
+            if (!response.ok) throw new Error('Payment session creation failed');
+            const { sessionId } = await response.json();
+            
+            // 2. Redirect to Stripe Checkout (in production)
+            // const stripe = Stripe('your_publishable_key');
+            // await stripe.redirectToCheckout({ sessionId });
+            
+            // FOR DEMO: Skip payment and simulate success
+            const expiresAt = new Date();
+            expiresAt.setMonth(expiresAt.getMonth() + (isYearly ? 12 : 1));
+        
+            await setDoc(doc(db, `users/${userId}`), {
+                isPro: true,
+                subscriptionPlan: plan,
+                subscriptionExpiresAt: expiresAt,
+                updatedAt: new Date()
+            });
+            
+            userSubscription = {
+                isPro: true,
+                plan: plan,
+                expiresAt: expiresAt
+            };
+            
+            showMessageBox(`
+                <h3 class="text-xl font-bold text-green-600 mb-3">🎉 Welcome to ViralTune Pro!</h3>
+                <p class="text-gray-600">Your ${isYearly ? 'yearly' : 'monthly'} subscription is now active. Enjoy all premium features!</p>
+            `);
+        } // <-- Add this closing brace to end the inner try block
+        catch (error) {
+            console.error("Error processing subscription:", error);
+            showMessageBox(`
+                <h3 class="text-xl font-bold text-red-600 mb-3">⚠️ Subscription Error</h3>
+                <p class="text-gray-600">There was an error processing your subscription. Please try again or contact support.</p>
+            `);
+        }
+    } // <-- Add this closing brace to end the outer try block
+    catch (error) {
+        console.error("Error in handleSubscription:", error);
+        showMessageBox(`
+            <h3 class="text-xl font-bold text-red-600 mb-3">⚠️ Subscription Error</h3>
+            <p class="text-gray-600">There was an error processing your subscription. Please try again or contact support.</p>
+        `);
+    }
+}
+
+// Message box utility
+function showMessageBox(content) {
+    const messageBox = document.getElementById('message-box');
+    const messageContent = document.getElementById('message-content');
+    messageContent.innerHTML = content;
+    messageBox.classList.remove('hidden');
+    messageBox.classList.add('flex');
+}
+
+// Event Listeners for subscription UI
+document.getElementById('subscribe-monthly')?.addEventListener('click', () => handleSubscription('monthly'));
+document.getElementById('subscribe-yearly')?.addEventListener('click', () => handleSubscription('yearly'));
+document.getElementById('close-pro-modal')?.addEventListener('click', () => {
+    document.getElementById('pro-modal').classList.add('hidden');
+});
+document.getElementById('close-message')?.addEventListener('click', () => {
+    document.getElementById('message-box').classList.add('hidden');
+});
+
+// --- [START Viral Sharing Functions] ---
+
+// Generates a simple, unique referral link based on the current user's ID
+function generateReferralLink() {
+    if (!userId) return "Loading referral link...";
+    // In a real app, this would hit a backend to log the referral
+    return `${window.location.origin}/viraltune.html?ref=${userId}`;
+}
+
+// Shows the viral sharing pop-up
+function showViralPrompt(scriptId) {
+    const referralLink = generateReferralLink();
+    
+    // In a real application, the ID would be encoded in the referral link
+    const message = `
+        <h3 class="text-2xl font-bold text-indigo-700 mb-4">🥳 Viral Success! Share the Wealth!</h3>
+        <p class="mb-4 text-gray-600">Your script (ID: ${scriptId.substring(0, 5)}...) is converting! Every referral who signs up gets **7 days of ViralTune Pro** unlocked instantly, and you get **1 month free** after 3 successful sign-ups.</p>
+        
+        <div class="mb-6 p-3 bg-gray-100 rounded-lg flex items-center justify-between">
+            <input type="text" id="referral-link-input" value="${referralLink}" readonly class="w-full bg-transparent text-sm font-mono truncate mr-3 outline-none">
+            <button onclick="copyReferralLink()" class="px-3 py-1 bg-indigo-500 text-white rounded-md text-sm hover:bg-indigo-600 transition">Copy Link</button>
+        </div>
+        
+        <p class="text-xs text-gray-500">Post this link to your social profiles and creator groups!</p>
+    `;
+    showMessageBox(message);
+}
+
+// Global function for the Copy button in the prompt
+window.copyReferralLink = function() {
+    const linkInput = document.getElementById('referral-link-input');
+    linkInput.select();
+    document.execCommand('copy');
+    linkInput.parentNode.querySelector('button').textContent = 'Copied!';
+    setTimeout(() => {
+        linkInput.parentNode.querySelector('button').textContent = 'Copy Link';
+    }, 2000);
+}
+// --- [END Viral Sharing Functions] ---        
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+import { 
+    getAuth, signInAnonymously, signInWithCustomToken 
+} from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+import { 
+    getFirestore, doc, setDoc, onSnapshot, collection, query, addDoc, updateDoc
+} from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+
+// Global Firebase Variables (REQUIRED)
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+let db = null;
+let auth = null;
+let userId = null;
+let scriptsUnsubscribe = () => {}; // For cleaning up the Firestore listener
+
+// Function to initialize and authenticate Firebase
+async function initFirebase() {
+    if (!firebaseConfig) {
+        console.error("Firebase config not available. Tracker will not function.");
+        return;
+    }
+
+    try {
+        setLogLevel('debug');
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (initialAuthToken) {
+            await signInWithCustomToken(auth, initialAuthToken);
+        } else {
+            await signInAnonymously(auth);
+        }
+
+        userId = auth.currentUser.uid;
+        console.log(`Firebase Initialized. User ID: ${userId}`);
+
+        // Start listening to scripts immediately after auth
+        setupScriptsListener();
+
+    } catch (error) {
+        console.error("Firebase Initialization or Auth Error:", error);
+    }
+}
+// --- [START Firestore CRUD and Listener] ---
+async function saveScript(scriptData) {
+    const scriptsCollection = getScriptsCollection();
+    if (!scriptsCollection) return;
+
+    try {
+        const docRef = await addDoc(scriptsCollection, {
+            ...scriptData,
+            clicks: 0,
+            conversions: 0,
+            timestamp: new Date()
+        });
+        console.log("Script saved with ID: ", docRef.id);
+    } catch (e) {
+        console.error("Error adding document: ", e);
+    }
+}
+
+// Global state to hold scripts
+let scripts = []; 
+const scriptsListEl = document.getElementById('scripts-list');
+
+function setupScriptsListener() {
+    const scriptsCollection = getScriptsCollection();
+    if (!scriptsCollection) return;
+
+    // Detach any previous listener
+    scriptsUnsubscribe(); 
+
+    // Create a query (Firestore doesn't allow 'orderBy' easily without indexes, so we will sort in JS)
+    const q = query(scriptsCollection);
+
+    scriptsUnsubscribe = onSnapshot(q, (snapshot) => {
+        scripts = snapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        }));
+        // Sort by timestamp descending in memory
+        scripts.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate()); 
+        renderScriptsDashboard();
+    }, (error) => {
+        console.error("Error listening to scripts:", error);
+    });
+}
+
+function renderScriptsDashboard() {
+    if (!scriptsListEl) return;
+    scriptsListEl.innerHTML = ''; // Clear existing list
+
+    if (scripts.length === 0) {
+        scriptsListEl.innerHTML = '<p class="text-gray-500 italic">No scripts tracked yet. Generate one!</p>';
+        return;
+    }
+
+    scripts.forEach(script => {
+        const roi = script.clicks > 0 ? ((script.conversions / script.clicks) * 100).toFixed(2) : '0.00';
+        const showShareButton = parseFloat(roi) >= 10.00; // Trigger for 10% ROI or higher
+        const item = document.createElement('div');
+        item.className = 'bg-white p-4 rounded-lg shadow-md mb-4 border border-indigo-100 transition duration-150 hover:shadow-lg';
+        
+        // Base card content
+        item.innerHTML = `
+            <div class="flex justify-between items-center mb-2">
+                <h3 class="text-lg font-semibold text-indigo-700 truncate" title="${script.title}">${script.title}</h3>
+                <span class="text-sm text-gray-500">ID: ${script.id.substring(0, 5)}...</span>
+            </div>
+            <p class="text-sm text-gray-600 mb-4">${script.tone} | Tracking Link: <a href="#" class="text-indigo-500 font-mono">${appId.substring(0,4)}/${script.id.substring(0,5)}</a></p>
+            
+            <div class="grid grid-cols-3 gap-4 text-center mb-4">
+                <div class="p-2 bg-indigo-50 rounded-lg">
+                    <p class="text-2xl font-bold text-indigo-800">${script.clicks}</p>
+                    <p class="text-xs text-indigo-600">Clicks</p>
+                </div>
+                <div class="p-2 bg-green-50 rounded-lg">
+                    <p class="text-2xl font-bold text-green-800">${script.conversions}</p>
+                    <p class="text-xs text-green-600">Conversions</p>
+                </div>
+                <div class="p-2 bg-yellow-50 rounded-lg">
+                    <p class="text-2xl font-bold text-yellow-800">${roi}%</p>
+                    <p class="text-xs text-yellow-600">ROI (Conv. Rate)</p>
+                </div>
+            </div>
+        `;
+
+        // Add action buttons with conditional viral share button
+        const shareButtonHtml = showShareButton ? `
+            <button class="flex-1 px-4 py-2 bg-pink-500 text-white rounded-lg hover:bg-pink-600 text-sm transition font-semibold" 
+                    onclick="showViralPrompt('${script.id}')">Share Success (Go Viral!)</button>
+        ` : `<div class="flex-1"></div>`; // Placeholder to keep layout consistent
+
+        item.innerHTML += `
+            <div class="flex space-x-2 mt-4">
+                ${shareButtonHtml}
+                <button class="flex-1 px-4 py-2 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 text-sm transition" 
+                        onclick="simulateClick('${script.id}')">Simulate Click</button>
+                <button class="flex-1 px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm transition" 
+                        onclick="simulateConversion('${script.id}')">Simulate Conversion</button>
+            </div>
+        `;
+        scriptsListEl.appendChild(item);
+    });
+}
+
+// Global functions for simulation buttons to work
+window.simulateClick = async (scriptId) => {
+    await updateMetrics(scriptId, 'clicks');
+};
+
+window.simulateConversion = async (scriptId) => {
+    await updateMetrics(scriptId, 'conversions');
+};
+
+
+async function updateMetrics(scriptId, field) {
+    const scriptsCollection = getScriptsCollection();
+    if (!scriptsCollection) return;
+
+    try {
+        const scriptDocRef = doc(scriptsCollection, scriptId);
+        const script = scripts.find(s => s.id === scriptId);
+
+        if (script) {
+            await updateDoc(scriptDocRef, {
+                [field]: script[field] + 1
+            });
+            console.log(`Updated ${field} for script ${scriptId}`);
+        }
+    } catch (e) {
+        console.error(`Error updating ${field} for script ${scriptId}: `, e);
+    }
+}
+// --- [END Firestore CRUD and Listener] ---
+// Call initialization on window load
+window.onload = initFirebase;
+
+// Helper to get the correct collection path (Private data)
+function getScriptsCollection() {
+    if (!db || !userId) return null;
+    // Private data path: /artifacts/{appId}/users/{userId}/{your_collection_name}
+    return collection(db, `artifacts/${appId}/users/${userId}/scripts`);
+}
+// Example of existing calculation (approx):
+const roi = script.clicks > 0 ? ((script.conversions / script.clicks) * 100).toFixed(2) : '0.00';
+
+// Add the viral share button logic below it:
+const showShareButton = parseFloat(roi) >= 10.00; // Trigger for 10% ROI or higher
+
+const shareButtonHtml = showShareButton ? `
+    <button class="flex-1 px-4 py-2 bg-pink-500 text-white rounded-lg hover:bg-pink-600 text-sm transition font-semibold" 
+            onclick="showViralPrompt('${script.id}')">Share Success (Go Viral!)</button>
+` : `<div class="flex-1"></div>`; // Placeholder to keep layout consistent
+
+// Now, update the buttons in your inner HTML template to include this:
+// Replace the old button div with this new structure:
+
+/* Old div structure you should replace:
+<div class="flex space-x-2">
+    <button class="flex-1 px-4 py-2 bg-indigo-500 ...">Simulate Click</button>
+    <button class="flex-1 px-4 py-2 bg-green-500 ...">Simulate Conversion</button>
+</div>
+*/
+
+// Replace the old button structure with this one:
+item.innerHTML += `
+    <div class="flex space-x-2 mt-4">
+        ${shareButtonHtml}
+        <button class="flex-1 px-4 py-2 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 text-sm transition" 
+                onclick="simulateClick('${script.id}')">Simulate Click</button>
+        <button class="flex-1 px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm transition" 
+                onclick="simulateConversion('${script.id}')">Simulate Conversion</button>
+    </div>
+`;
+// --- [END Firebase Imports and Setup] ---
+        const apiKey = ""; 
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+        // DOM Elements
+        const generatorView = document.getElementById('generator-view');
+        const teleprompterView = document.getElementById('teleprompter-view');
+        const form = document.getElementById('script-form');
+        const outputContainer = document.getElementById('output-container');
+        const generateButton = document.getElementById('generate-button');
+        const buttonText = document.getElementById('button-text');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const copyButton = document.getElementById('copy-button');
+        const teleprompterButton = document.getElementById('teleprompter-button');
+        const teleprompterText = document.getElementById('teleprompter-text');
+        const backButton = document.getElementById('back-button');
+        const startScrollButton = document.getElementById('start-scroll-button');
+        const stopScrollButton = document.getElementById('stop-scroll-button');
+        const scrollSpeedInput = document.getElementById('scroll-speed');
+        const fontSizeInput = document.getElementById('font-size');
+
+        let animationFrameId = null;
+        let scriptWordCount = 0;
+        let currentRawScript = "";
+        let startTime = null;
+
+        // --- View Management ---
+        function showView(viewName) {
+            if (viewName === 'generator') {
+                generatorView.classList.remove('hidden');
+                teleprompterView.classList.add('hidden');
+                document.getElementById('tracker-view')?.classList.add('hidden');
+                document.body.classList.add('p-4', 'sm:p-8');
+                // Stop scroll if active when returning to editor
+                stopTeleprompterScroll(); 
+            } else if (viewName === 'teleprompter') {
+                generatorView.classList.add('hidden');
+                teleprompterView.classList.remove('hidden');
+                document.getElementById('tracker-view')?.classList.add('hidden');
+                document.body.classList.remove('p-4', 'sm:p-8');
+            }
+        }
+        
+
+        // --- Teleprompter Logic ---
+
+        function startTeleprompterScroll() {
+            if (animationFrameId) return; // Already running
+
+            const wordsPerMinute = parseInt(scrollSpeedInput.value, 10);
+            if (isNaN(wordsPerMinute) || wordsPerMinute <= 0 || scriptWordCount === 0) return;
+
+            // 1. Calculate the total scroll distance (height of the content)
+            const contentHeight = teleprompterText.scrollHeight;
+            
+            // 2. Calculate the total duration in milliseconds
+            // Duration (ms) = (Word Count / Words Per Minute) * 60 seconds/minute * 1000 ms/second
+            const durationMs = (scriptWordCount / wordsPerMinute) * 60 * 1000;
+
+            // 3. Set up the CSS transition for smooth scrolling
+            teleprompterText.style.transition = `transform ${durationMs}ms linear`;
+
+            // 4. Calculate the final scroll position
+            // We want to scroll until the *top* of the text container reaches the reading line (50% of viewport height).
+            // The content already has padding-top/bottom of 50vh, so we scroll by the content's actual height.
+            const targetY = contentHeight - window.innerHeight * 0.5;
+
+            // 5. Apply the transform to start the scroll
+            // The starting position is currently 0 (top of the text container is at the top of the display area).
+            // We scroll the text up (negative Y direction) by the total scroll distance.
+            teleprompterText.style.transform = `translateY(-${targetY}px) translateX(-50%)`;
+            
+            // UI state
+            startScrollButton.classList.add('hidden');
+            stopScrollButton.classList.remove('hidden');
+            startTime = Date.now();
+            
+            // Optional: You could use a requestAnimationFrame loop here to monitor progress and stop the animation,
+            // but the CSS transition handles the scrolling perfectly. We just need to listen for the end.
+            teleprompterText.addEventListener('transitionend', stopTeleprompterScroll, { once: true });
+        }
+        
+        function stopTeleprompterScroll() {
+            // Clear any active animation frame
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+            
+            // Remove the transition property to stop the scroll abruptly
+            teleprompterText.style.transition = 'none';
+
+            // Reset the text position to the top-center (where it starts)
+            teleprompterText.style.transform = 'translateY(0) translateX(-50%)';
+            
+            // Clean up listener
+            teleprompterText.removeEventListener('transitionend', stopTeleprompterScroll);
+
+            // UI state
+            startScrollButton.classList.remove('hidden');
+            stopScrollButton.classList.add('hidden');
+        }
+
+        // --- Exponential Backoff for retrying API calls ---
+        async function fetchWithRetry(url, options, maxRetries = 5) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) {
+                        return response;
+                    }
+                    // Handle rate limits (429) or transient authentication issues (403, etc.)
+                    const errorDetails = await response.text();
+                    
+                    if (response.status === 429 || response.status === 403) {
+                        if (i < maxRetries - 1) {
+                            const delay = Math.pow(2, i) * 1000 + Math.random() * 500;
+                            console.warn(`API Status ${response.status} hit. Retrying in ${Math.round(delay/1000)}s...`);
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        }
+                    }
+                    
+                    // Throw a structured error on final failure
+                    throw new Error(`API call failed with status: ${response.status}. Details: ${errorDetails.substring(0, 100)}...`);
+
+                } catch (error) {
+                    if (i === maxRetries - 1) {
+                        throw error;
+                    }
+                    // Handle network-level errors
+                    const delay = Math.pow(2, i) * 1000 + Math.random() * 500;
+                    console.error(`Network error on attempt ${i + 1}. Retrying in ${Math.round(delay/1000)}s...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+
+        async function generateScript(niche, product, platform, tone) {
+            const systemPrompt = `You are a world-class, professional short-form video copywriter specializing in conversion optimization for platforms like TikTok and Instagram Reels. Your task is to generate a structured, high-impact video script (max 60 seconds) designed to hook viewers and drive a clear call-to-action (CTA).
+
+Output MUST be formatted using Markdown. Do not include any introductory or concluding remarks outside of the Markdown structure below.
+
+### Output Structure:
+1. **🔥 THE HOOK (3 SECONDS):** The text to be spoken and the required visual element. This must be shocking, instantly relevant, or a direct promise.
+2. **🎯 CONVERSION SCRIPT (60 seconds total):** A concise, scene-by-scene script following the Problem-Agitate-Solve framework, including on-screen text and background music/sound notes.
+3. **🎬 VISUAL CUES & SETTING:** Notes on ideal setting, camera movement, and wardrobe to match the tone.
+4. **📞 CALL TO ACTION (CTA):** The specific, clear action the viewer must take.
+
+### Constraints:
+* **Total script time:** Approximately 60 seconds.
+* **Tone:** The output must strictly follow the requested tone: ${tone}.
+* **Platform adaptation:** Optimize the language and pace for ${platform}.
+* **Focus:** The entire script must lead to the sale or sign-up for the product.`;
+
+            const userQuery = `Generate a conversion-focused video script for the following parameters:
+            - **Niche/Audience:** ${niche}
+            - **Product/Service:** ${product}
+            - **Target Platform:** ${platform}
+            - **Desired Tone:** ${tone}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            const options = {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            };
+
+            try {
+                const response = await fetchWithRetry(apiUrl, options);
+                const result = await response.json();
+                
+                const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!text) {
+                    console.error("Gemini API response was missing text content:", result);
+                    return "Error: Could not generate content. The API returned an incomplete response. Please try adjusting your prompt or check the console for details.";
+                }
+
+                // Save the script with its metadata
+                await saveScript({
+                    title: `${niche} - ${platform}`,
+                    tone: tone,
+                    script: text,
+                    platform: platform,
+                    niche: niche,
+                    product: product
+                });
+
+                return text;
+
+            } catch (error) {
+                console.error("Final API Error:", error);
+                return `An API connection error occurred: ${error.message}. Please try again.`;
+            }
+            }
+            // Locate this section in your existing generateScript function:
+
+// ... (existing code: setting state to ready, processing API response, etc.)
+
+            outputEl.innerHTML = formatScript(text); // <-- Your existing output line
+
+            // >>> PASTE THESE THREE NEW LINES HERE <<<
+            const scriptTitle = titleEl.value;
+            const tone = toneEl.options[toneEl.selectedIndex].text;
+            await saveScript({ // Note the 'await' here is important!
+                title: scriptTitle,
+                tone: tone,
+                script: text,
+            });
+
+// ... (rest of your generateScript function)
+        
+        
+
+        // --- Event Listeners and UI Logic ---
+
+        import { checkAndHandleScriptLimit, incrementScriptUsage } from './paywall.js';
+        
+        // Add close handler for paywall
+        document.getElementById('close-paywall')?.addEventListener('click', () => {
+            document.getElementById('paywall-modal').classList.add('hidden');
+        });
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const niche = document.getElementById('niche').value;
+            const product = document.getElementById('product').value;
+            const platform = document.getElementById('platform').value;
+            const toneSelect = document.getElementById('tone');
+            
+            const selectedOption = toneSelect.options[toneSelect.selectedIndex];
+            let tone = selectedOption.value;
+            const isProFeature = selectedOption.dataset.pro === 'true';
+
+            // Check script generation limit
+            if (!await checkAndHandleScriptLimit()) {
+                return; // Stop if limit reached
+            }
+
+            // Handle Pro feature check
+            if (isProFeature && !userSubscription.isPro) {
+                showProFeatureModal('tone');
+                return; // Stop form submission
+            }
+
+            // UI State: Loading
+            generateButton.disabled = true;
+            generateButton.classList.add('opacity-70', 'cursor-not-allowed');
+            buttonText.textContent = 'Generating...';
+            loadingSpinner.classList.remove('hidden');
+            outputContainer.innerHTML = `<p class="text-center text-primary pt-32 flex items-center justify-center">
+                <span class="spinner w-5 h-5 border-4 rounded-full mr-3"></span>
+                Crafting script optimized for conversion...
+            </p>`;
+            copyButton.style.display = 'none';
+            teleprompterButton.style.display = 'none';
+
+            // Generate content
+            const markdownScript = await generateScript(niche, product, platform, tone);
+
+            // UI State: Done
+            generateButton.disabled = false;
+            generateButton.classList.remove('opacity-70', 'cursor-not-allowed');
+            buttonText.textContent = 'Generate Conversion Script';
+            loadingSpinner.classList.add('hidden');
+            
+            // Display the generated script
+            outputContainer.textContent = markdownScript;
+            
+            // Store the raw text and calculate word count for the teleprompter
+            currentRawScript = markdownScript;
+            scriptWordCount = (markdownScript.match(/\b\w+\b/g) || []).length;
+
+            // Increment script count after successful generation
+            incrementScriptUsage();
+
+            // Show action buttons
+            copyButton.style.display = 'block';
+            teleprompterButton.style.display = 'block';
+        });
+
+        copyButton.addEventListener('click', () => {
+            if (currentRawScript) {
+                // Use document.execCommand('copy') for better compatibility in iframe environments
+                const tempTextArea = document.createElement('textarea');
+                tempTextArea.value = currentRawScript;
+                document.body.appendChild(tempTextArea);
+                tempTextArea.select();
+                try {
+                    document.execCommand('copy');
+                    copyButton.textContent = 'Copied! Script Ready.';
+                    setTimeout(() => {
+                        copyButton.textContent = 'Copy Script to Clipboard';
+                    }, 2000);
+                } catch (err) {
+                    console.error('Copy failed:', err);
+                    copyButton.textContent = 'Copy Failed (See console)';
+                } finally {
+                    document.body.removeChild(tempTextArea);
+                }
+            }
+        });
+
+        // --- Teleprompter Event Handlers ---
+
+        teleprompterButton.addEventListener('click', () => {
+            if (!userSubscription.isPro) {
+                showProFeatureModal('teleprompter');
+                return;
+            }
+            if (currentRawScript) {
+                // Load script and switch view
+                teleprompterText.textContent = currentRawScript;
+                teleprompterText.style.fontSize = `${fontSizeInput.value}px`; // Apply initial font size
+                showView('teleprompter');
+            }
+        });
+
+        backButton.addEventListener('click', () => {
+            showView('generator');
+            document.body.classList.add('p-4', 'sm:p-8');
+        });
+
+        startScrollButton.addEventListener('click', startTeleprompterScroll);
+        stopScrollButton.addEventListener('click', stopTeleprompterScroll);
+        
+        // Update font size dynamically
+        fontSizeInput.addEventListener('input', () => {
+            teleprompterText.style.fontSize = `${fontSizeInput.value}px`;
+        });
+        
+        // Initialize view
+        showView('generator');
+
+        // When the window loads, check if we have a session ID from Stripe
+        window.addEventListener('load', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const sessionId = urlParams.get('session_id');
+            if (sessionId) {
+                handleSubscriptionSuccess(sessionId);
+            }
+        });
+
+    </script>
+</body>
+</html>
